@@ -1,177 +1,180 @@
-import { Alert, Box, Button, Skeleton, Stack, Typography } from '@mui/material';
-import { useParams, useNavigate } from 'react-router';
-import { useAsync } from 'react-use';
-import { InformatieObjectT, ZaaktypeResolvedT } from '../types/types';
-import { spacings } from '../components/DesignSystem/DesignSystem';
+import { useParams } from 'react-router';
+import { InformatieObjectT, ZaaktypeInformatieRelatieT, ZaaktypeResolvedT } from '../types/types';
 import { get, post } from '../api/api';
-import BulkEditor from '../components/BulkEditor/BulkEditor';
-import { useGridApiRef } from '@mui/x-data-grid';
-import { closeSnackbar, useSnackbar } from 'notistack';
-import { useState } from 'react';
-import { Close } from '@mui/icons-material';
+import { useEffect, useState } from 'react';
+import { List } from '@maykin-ui/admin-ui/templates';
+import { AttributeData, Outline, ucFirst } from '@maykin-ui/admin-ui';
+
+type ZaakTypeEditViewRowT = {
+  omschrijving: InformatieObjectT['omschrijving'];
+  richting: ZaaktypeInformatieRelatieT['richting'];
+  statustype: ZaaktypeInformatieRelatieT['statustype'];
+  volgnummer: ZaaktypeInformatieRelatieT['volgnummer'];
+  beginGeldigheid: InformatieObjectT['beginGeldigheid'];
+  eindeGeldigheid: InformatieObjectT['eindeGeldigheid'];
+  informatieobjecttypeUrl?: string;
+  [index: string]: unknown;
+};
 
 const ZaaktypeEditView = () => {
-  const { enqueueSnackbar } = useSnackbar();
   const params = useParams();
-  const navigate = useNavigate();
-  const apiRef = useGridApiRef();
-  const [newRelations, setNewRelations] = useState<any>([]);
+  const [selectedRows, setSelectedRows] = useState<ZaakTypeEditViewRowT[]>([]);
 
-  const { loading, value, error } = useAsync(async () => {
-    const zaaktype: ZaaktypeResolvedT = await get(`catalogi/zaaktypen/${params.zaaktypeUuid}/`);
-    const informatieobjecttypen: InformatieObjectT[] = await get(
-      `catalogi/informatieobjecttypen/?catalogus=${zaaktype.catalogus}&status=alles`
+  const [zaaktype, setZaaktype] = useState<ZaaktypeResolvedT>();
+  const [informatieObjectRows, setInformatieObjectRows] = useState<ZaakTypeEditViewRowT[]>([]);
+  const [zaaktypeInformatieRelatieRows, setZaaktypeInformatieRelatieRows] = useState<
+    ZaakTypeEditViewRowT[]
+  >([]);
+  const [errors, setErrors] = useState<string[]>();
+  const [loading, setLoading] = useState(false);
+  const objectList: ZaakTypeEditViewRowT[] = [
+    ...informatieObjectRows,
+    ...zaaktypeInformatieRelatieRows,
+  ];
+
+  useEffect(() => {
+    setLoading(true);
+    get(`catalogi/zaaktypen/${params.zaaktypeUuid}/`)
+      .then((_zaaktype) => {
+        setZaaktype(_zaaktype);
+        setLoading(false);
+      })
+      .catch((e) => setErrors([e]))
+      .finally(() => setLoading(false));
+  }, [params]);
+
+  useEffect(() => {
+    if (!zaaktype) {
+      return;
+    }
+
+    setErrors([]);
+    setLoading(true);
+
+    get(`catalogi/informatieobjecttypen/?catalogus=${zaaktype.catalogus}&status=alles`)
+      .then((iots) => {
+        const _informatieObjectRows = iots.map((i: InformatieObjectT) => ({
+          omschrijving: i.omschrijving,
+          richting: null,
+          statustype: null,
+          volgnummer: null,
+          beginGeldigheid: i.beginGeldigheid,
+          eindeGeldigheid: i.eindeGeldigheid,
+          url: i.url,
+        }));
+        setInformatieObjectRows(_informatieObjectRows);
+      })
+      .catch((e) => setErrors([e]))
+      .finally(() => setLoading(false));
+
+    const _zaaktypeInformatieRelatieRows = zaaktype.informatieobjecttypen.map(
+      (z) =>
+        ({
+          informatieobjecttypeUrl: z.url,
+          ...z,
+          ...z.informatieobjecttype,
+        } as ZaakTypeEditViewRowT)
     );
-    return { zaaktype, informatieobjecttypen };
-  }, [newRelations]);
+    setZaaktypeInformatieRelatieRows(_zaaktypeInformatieRelatieRows);
+  }, [zaaktype]);
 
-  // Do not show reload state after saving
-  let loadingState = loading;
-  if (newRelations.length > 0) loadingState = false;
-
-  // Should be improved
-  if (error) return <Alert severity="error">{error.message}</Alert>;
+  useEffect(() => {
+    setSelectedRows(zaaktypeInformatieRelatieRows);
+  }, [zaaktypeInformatieRelatieRows]);
 
   const handleSave = async () => {
-    const selection = apiRef.current.state.rowSelection;
-    const updatedRows = selection.map((item) => apiRef.current.getRow(item));
-    const notValid = updatedRows.filter((item) => !item.richting);
-    const notValidKeys = notValid.map((item) => item.omschrijving);
-    const isValid = { valid: notValid.length === 0, notValidKeys };
-    const statusTypen = value?.zaaktype.statustypen;
-
-    const relations = updatedRows.map((item) => {
-      const relation: any = {
-        zaaktype: value?.zaaktype.url,
-        informatieobjecttype: item.informatieobjecttype_url || item.url,
-        volgnummer: item.volgnummer,
-        richting: item.richting,
-        statustype: !!item.statustype
-          ? statusTypen?.find((type) => type.omschrijving === item.statustype)?.url
-          : null,
-      };
-      if (item.informatieobjecttype_url) relation['url'] = item.url;
-      return relation;
-    });
-
-    const updatedData = {
-      zaaktypeUrl: value?.zaaktype.url,
-      relations: [...relations],
-    };
-
-    if (!isValid.valid) {
-      return enqueueSnackbar('Richting is verplicht op alle velden', {
-        variant: 'error',
-        hint: `Controleer: ${isValid.notValidKeys.join(', ')}`,
-        anchorOrigin: { horizontal: 'right', vertical: 'top' },
-      });
+    if (!zaaktype) {
+      return;
     }
+
+    setErrors([]);
+    setLoading(true);
+
+    const unSelectedRows = objectList.filter((i) => !selectedRows?.includes(i)) || [];
+    const removedRows = unSelectedRows.filter((i) =>
+      (zaaktypeInformatieRelatieRows || []).includes(i)
+    );
+
+    const initialRows = selectedRows.filter((r) => removedRows.includes(r));
+    const addedRows = selectedRows.filter((r) => !initialRows.includes(r));
+    const rows = [...initialRows, ...addedRows];
+
+    const zaaktypeUrl = zaaktype.url;
+    const relations = rows.map((i) => ({
+      informatieobjecttype: i.informatieobjecttypeUrl || i.url,
+      volgnummer: i.volgnummer,
+      richting: i.richting,
+      statustype: i.statustype,
+      url: i.url,
+      zaaktype: zaaktypeUrl,
+    }));
 
     try {
-      const response = await post('catalogi/zaaktype-informatieobjecttypen/', updatedData);
-      const data = response.data;
-      if (data.status === 'succeeded') {
-        enqueueSnackbar('Informatieobjecttypen zijn succesvol gekoppeld', {
-          variant: 'success',
-          preventDuplicate: true,
-          autoHideDuration: 1000,
-          anchorOrigin: { horizontal: 'right', vertical: 'top' },
-        });
-        setNewRelations(relations);
-      }
-      if (data.status === 'failed') {
-        enqueueSnackbar('Een aantal velden zijn niet gewijzigd', {
-          variant: 'error',
-          hint: 'Probeer het nogmaals',
-          preventDuplicate: true,
-          anchorOrigin: { horizontal: 'right', vertical: 'top' },
-        });
-      }
-    } catch (_error) {
-      // Add error handling
-    }
-  };
-
-  const handleQuit = () => {
-    const sameData = true;
-
-    const navigateQuit = () => {
-      closeSnackbar();
-      navigate('..', { relative: 'path' });
-    };
-
-    if (!sameData) {
-      enqueueSnackbar('Er zijn niet opgeslagen wijzigingen', {
-        preventDuplicate: true,
-        variant: 'unsavedChanges',
-        hint: 'Weet je zeker dat je wilt annuleren?',
-        persist: true,
-        action: () => (
-          <Box sx={{ p: 2 }}>
-            <Typography gutterBottom variant="body2">
-              Zaaktype toch opslaan?
-            </Typography>
-            <Button size="small" color="primary" startIcon={<Close />} onClick={navigateQuit}>
-              Ja, ik wil annuleren
-            </Button>
-          </Box>
-        ),
-        anchorOrigin: {
-          vertical: 'top',
-          horizontal: 'right',
-        },
+      const response = await post('catalogi/zaaktype-informatieobjecttypen/', {
+        zaaktypeUrl,
+        relations,
       });
-    } else {
-      navigateQuit();
+
+      if (response.status === 200) {
+        const _zaaktype = await get(`catalogi/zaaktypen/${params.zaaktypeUuid}/`);
+        setZaaktype(_zaaktype);
+      }
+    } catch (e) {
+      // @ts-ignore
+      const rows = e?.rawMessage as any;
+      const messages = rows
+        .map((errorPairs: Record<string, string>, rowIndex: number) =>
+          Object.entries(errorPairs).map(
+            ([key, val]) => `${ucFirst(key)} (${rowIndex + 1}): ${val}`
+          )
+        )
+        .flatMap((e: string[]) => e);
+      setErrors(messages);
     }
+
+    setLoading(false);
   };
 
   return (
-    <Stack direction={'row'} flexWrap={'wrap'} width={'100%'} spacing={spacings.xlarge} useFlexGap>
-      <Stack
-        direction={'row'}
-        justifyContent={'space-between'}
-        alignItems={'center'}
-        flexWrap={'wrap'}
-        width={'100%'}
-        spacing={spacings.large}
-        useFlexGap
-      >
-        <Typography variant="h1">
-          {loadingState ? <Skeleton variant="text" width={200} /> : value?.zaaktype?.omschrijving}
-        </Typography>
-        <Stack direction={'row'} spacing={spacings.small}>
-          <Button variant="outlined" onClick={handleQuit}>
-            Annuleren
-          </Button>
-          <Button variant="contained" onClick={handleSave} disableElevation>
-            Opslaan
-          </Button>
-        </Stack>
-        <Stack spacing={spacings.small} width="100%">
-          <Typography variant="h2">
-            {loadingState ? (
-              <Skeleton variant="text" width={320} />
-            ) : (
-              'Koppel informatieobjecttypen'
-            )}
-          </Typography>
-          <Typography variant="body2">
-            {loadingState ? (
-              <Skeleton variant="text" width={340} />
-            ) : (
-              'Hier kunt u de gekoppelde informatieobjecttypen wijzigen.'
-            )}
-          </Typography>
-          <BulkEditor
-            apiRef={apiRef}
-            loading={loadingState}
-            zaaktype={value?.zaaktype!}
-            informatieobjecttypen={value?.informatieobjecttypen!}
-          />
-        </Stack>
-      </Stack>
-    </Stack>
+    <List
+      errors={errors}
+      fields={[
+        'omschrijving',
+        {
+          editable: true,
+          name: 'richting',
+          type: 'string',
+          options: [
+            { label: 'Inkomend', value: 'inkomend' },
+            { label: 'Uitgaand', value: 'uitgaand' },
+            { label: 'Intern', value: 'intern' },
+          ],
+        },
+        {
+          editable: true,
+          name: 'statustype',
+          type: 'string',
+          options:
+            zaaktype?.statustypen.map((s) => ({ label: s.omschrijving, value: s.url })) || [],
+        },
+        { editable: true, name: 'volgnummer', type: 'number' },
+        'beginGeldigheid',
+        'eindeGeldigheid',
+      ]}
+      formProps={{
+        labelSubmit: 'Opslaan',
+        onSubmit: handleSave,
+      }}
+      selectable={true}
+      selected={selectedRows as AttributeData[]}
+      labelSelect="(de)selecteer rij"
+      labelSelectAll="(de)selecteer {countPage} rijen"
+      title={<>Bewerken{loading ? <Outline.ArrowPathIcon spin={true} /> : null}</>}
+      loading={loading}
+      objectList={(objectList || []) as AttributeData[]}
+      onSelectionChange={(s) => setSelectedRows(s as ZaakTypeEditViewRowT[])}
+      sort={true}
+    />
   );
 };
 

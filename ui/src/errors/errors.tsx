@@ -10,11 +10,13 @@ class ExtendableError extends Error {
 export class APIError extends ExtendableError {
   statusCode: number;
   detail: string;
+  rawMessage: unknown;
 
   constructor(message: string, statusCode: number, detail: string) {
     super(message);
     this.statusCode = statusCode;
     this.detail = detail;
+    this.rawMessage = message;
   }
 }
 

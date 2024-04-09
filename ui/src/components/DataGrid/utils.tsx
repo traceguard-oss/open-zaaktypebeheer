@@ -139,7 +139,7 @@ export function getInitialData(
   zaaktype?: ZaaktypeResolvedT,
   informatieobjecttypen?: InformatieObjectT[]
 ) {
-  const infoObjectTypes = zaaktype?.informatieobjecttypen;
+  const infoObjectTypes = zaaktype?.informatieobjecttypenRows;
   const allInfoObjectTypes = informatieobjecttypen;
 
   // If there is no zaaktype, return empty data
