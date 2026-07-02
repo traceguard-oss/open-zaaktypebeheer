@@ -197,7 +197,7 @@ typing-extensions==4.7.1
     # via asgiref
 uritemplate==4.1.1
     # via drf-spectacular
-urllib3==2.0.4
+urllib3==2.0.6
     # via
     #   elastic-apm
     #   requests
