@@ -51,6 +51,7 @@
     },
     "@mui/styles@": {
       "react": "^18.0.0"
-    }
+    },
+    "@remix-run/router": "1.23.2"
   }
 }
