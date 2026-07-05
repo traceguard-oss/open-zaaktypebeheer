@@ -52,5 +52,8 @@
     "webpack-dev-server": "latest",
     "webpack-stream": "latest",
     "yargs": "latest"
+  },
+  "overrides": {
+    "lodash": "4.18.0"
   }
 }
