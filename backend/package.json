@@ -52,5 +52,8 @@
     "webpack-dev-server": "latest",
     "webpack-stream": "latest",
     "yargs": "latest"
+  },
+  "overrides": {
+    "cross-spawn": "7.0.5"
   }
 }
