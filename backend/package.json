@@ -52,5 +52,8 @@
     "webpack-dev-server": "latest",
     "webpack-stream": "latest",
     "yargs": "latest"
+  },
+  "overrides": {
+    "launch-editor": "2.9.0"
   }
 }
