@@ -52,5 +52,8 @@
     "webpack-dev-server": "latest",
     "webpack-stream": "latest",
     "yargs": "latest"
+  },
+  "overrides": {
+    "body-parser": "1.20.3"
   }
 }
