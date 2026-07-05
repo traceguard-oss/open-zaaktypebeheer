@@ -52,5 +52,8 @@
     "webpack-dev-server": "latest",
     "webpack-stream": "latest",
     "yargs": "latest"
+  },
+  "overrides": {
+    "node-forge": "1.4.0"
   }
 }
